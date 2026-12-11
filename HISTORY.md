@@ -1,3 +1,6 @@
+## 1.8.1
+* [Fix PONG against the latest Bedrock server (#35)](https://github.com/extremeheat/minecraft-bedrock-server/commit/072538bf945cd3ca24890f83c7b1ed62036fb9e5) (thanks @extremeheat)
+
 ## 1.8.0
 * [Use bedrock-protocol for RakNet and Nethernet discovery (#37)](https://github.com/extremeheat/minecraft-bedrock-server/commit/4cacabe5e19ecde02d01801d71067d7d5315d5a5) (thanks @extremeheat)
 
