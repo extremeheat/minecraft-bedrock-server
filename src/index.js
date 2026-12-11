@@ -266,9 +266,11 @@ function parsePongDetails (buffer) {
 
 async function requestPong (targets, timeout) {
   const controller = new AbortController()
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeout)])
   try {
-    return await Promise.any(targets.map(async ({ host, port, transport }) => {
-      const ad = await ping({ host, port, transport, timeout, signal: controller.signal })
+    return await Promise.any(targets.map(async ({ host, port, transport, httpStatus }) => {
+      if (httpStatus) return requestNethernetStatus(host, port, signal)
+      const ad = await ping({ host, port, transport, timeout, signal })
       if (!ad.raw) throw new Error(`Empty ${transport} advertisement`)
       return pongDetails(ad, transport)
     }))
@@ -276,6 +278,35 @@ async function requestPong (targets, timeout) {
     throw error.errors[0]
   } finally {
     controller.abort()
+  }
+}
+
+async function requestNethernetStatus (host, port, signal) {
+  const response = await fetch(`http://${host}:${port}/v1/join`, {
+    headers: { Accept: 'application/json' },
+    redirect: 'error',
+    signal
+  })
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw new Error(`NetherNet status returned HTTP ${response.status}`)
+  }
+  const rawPong = await response.text()
+  const status = JSON.parse(rawPong)
+  if (!Number.isInteger(status?.protocol) || status.protocol <= 0 || typeof status.version !== 'string' || !status.version) {
+    throw new Error('NetherNet status is missing protocol or version metadata')
+  }
+  return {
+    transport: 'nethernet',
+    rawPong,
+    edition: 'MCPE',
+    motd: status.name,
+    protocolVersion: status.protocol,
+    versionName: status.version,
+    playerCount: status.players,
+    maxPlayerCount: status.maxPlayers,
+    motd2: status.level,
+    gameModeNumeric: status.gameType
   }
 }
 
@@ -297,7 +328,10 @@ async function getPongDetails (version, options = { 'server-port': 19130, 'serve
       targets.push({ port, host: '127.0.0.1', transport: 'raknet' })
       if (port6) targets.push({ port: port6, host: '::1', transport: 'raknet' })
     }
-    if (transport !== 'raknet') targets.push({ port: 7551, host: '127.0.0.1', transport: 'nethernet' })
+    if (transport !== 'raknet') {
+      targets.push({ port, host: '127.0.0.1', transport: 'nethernet', httpStatus: true })
+      targets.push({ port: 7551, host: '127.0.0.1', transport: 'nethernet' })
+    }
     let lastError
     for (let attempt = 0; attempt < pongRetries; attempt++) {
       try {
@@ -306,7 +340,7 @@ async function getPongDetails (version, options = { 'server-port': 19130, 'serve
         lastError = error
       }
     }
-    const targetInfo = targets.map(({ transport, host, port }) => `${transport} [${host}]:${port}`).join(', ')
+    const targetInfo = targets.map(({ transport, host, port, httpStatus }) => `${transport} ${httpStatus ? 'HTTP' : 'UDP'} [${host}]:${port}`).join(', ')
     throw new Error(`${lastError.message} (targets: ${targetInfo}, attempts: ${pongRetries})`)
   } finally {
     handle.kill()

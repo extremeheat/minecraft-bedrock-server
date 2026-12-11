@@ -72,7 +72,7 @@ declare module "minecraft-bedrock-server" {
 
   type PongDetails = {
     transport: "raknet" | "nethernet",
-    rawPong: string, // RakNet text or Nethernet hexadecimal advertisement
+    rawPong: string, // RakNet text, NetherNet LAN advertisement hex, or NetherNet HTTP status JSON
     advertisementVersion?: number,
     edition?: string,
     motd?: string,
