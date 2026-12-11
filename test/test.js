@@ -82,6 +82,30 @@ describe('auxiliary methods', function () {
     )
   })
 
+  it('extracts PONG details from a real server', async function () {
+    this.timeout(90000)
+    const latest = await bedrockServer.getLatestVersions()
+    const platform = process.platform === 'win32' ? 'windows' : 'linux'
+    const version = latest[platform].version3
+    const path = join(__dirname, 'bds-' + version)
+    const port = 19132 + ((Math.random() * 1000) | 0)
+    const details = await bedrockServer.getPongDetails(version, {
+      path,
+      'server-port': port,
+      'server-portv6': port + 1,
+      pingTimeout: 5000,
+      pongRetries: 2
+    })
+    assert(['raknet', 'nethernet'].includes(details.transport))
+    assert(details.rawPong)
+    assert(details.protocolVersion > 0)
+    assert.strictEqual(details.versionName.split('.').slice(0, 3).join('.'), version)
+    if (details.transport === 'raknet') {
+      assert.strictEqual(details.portIPv4, port)
+      assert.strictEqual(details.portIPv6, port + 1)
+    }
+  })
+
   for (const [version, transport] of [['1.21.80', 'raknet'], ['1.26.51', 'nethernet']]) {
     it(`extracts ${transport} metadata from a real ${version} server`, async function () {
       this.timeout(90000)
