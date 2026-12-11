@@ -264,10 +264,10 @@ function parsePongDetails (buffer) {
   return pongDetails(new ServerAdvertisement().fromString(raw), 'raknet')
 }
 
-async function requestPong (targets, timeout, transport) {
+async function requestPong (targets, timeout) {
   const controller = new AbortController()
   try {
-    return await Promise.any(targets.map(async ({ host, port }) => {
+    return await Promise.any(targets.map(async ({ host, port, transport }) => {
       const ad = await ping({ host, port, transport, timeout, signal: controller.signal })
       if (!ad.raw) throw new Error(`Empty ${transport} advertisement`)
       return pongDetails(ad, transport)
@@ -288,21 +288,26 @@ async function getPongDetails (version, options = { 'server-port': 19130, 'serve
   try {
     const directory = resolve(serverOptions.root || '.', serverOptions.path || 'bds-' + version)
     const properties = fs.readFileSync(join(directory, 'server.properties'), 'utf8')
-    const transport = [...properties.matchAll(/^transport\s*=\s*(\w+)/gm)].at(-1)?.[1] || 'raknet'
-    if (!['raknet', 'nethernet'].includes(transport)) throw new Error(`Unsupported server transport: ${transport}`)
-    const ports = [{ port: transport === 'nethernet' ? 7551 : port, host: '127.0.0.1', type: 'udp4' }]
+    const transport = [...properties.matchAll(/^transport\s*=\s*(\w+)/gm)].at(-1)?.[1]
+    if (transport && !['raknet', 'nethernet'].includes(transport)) throw new Error(`Unsupported server transport: ${transport}`)
+    const targets = []
     const port6 = Number(options['server-portv6'])
-    if (port6 && transport === 'raknet') ports.push({ port: port6, host: '::1', type: 'udp6' })
+    // When the property is absent, the server's default depends on its version.
+    if (transport !== 'nethernet') {
+      targets.push({ port, host: '127.0.0.1', transport: 'raknet' })
+      if (port6) targets.push({ port: port6, host: '::1', transport: 'raknet' })
+    }
+    if (transport !== 'raknet') targets.push({ port: 7551, host: '127.0.0.1', transport: 'nethernet' })
     let lastError
     for (let attempt = 0; attempt < pongRetries; attempt++) {
       try {
-        return await requestPong(ports, pingTimeout, transport)
+        return await requestPong(targets, pingTimeout)
       } catch (error) {
         lastError = error
       }
     }
-    const portInfo = ports.map(target => `${target.type === 'udp4' ? 'IPv4' : 'IPv6'} ${target.port}`).join(', ')
-    throw new Error(`${lastError.message} (ports: ${portInfo}, attempts: ${pongRetries})`)
+    const targetInfo = targets.map(({ transport, host, port }) => `${transport} [${host}]:${port}`).join(', ')
+    throw new Error(`${lastError.message} (targets: ${targetInfo}, attempts: ${pongRetries})`)
   } finally {
     handle.kill()
   }

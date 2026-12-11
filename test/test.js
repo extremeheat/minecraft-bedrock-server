@@ -99,6 +99,7 @@ describe('auxiliary methods', function () {
     assert(['raknet', 'nethernet'].includes(details.transport))
     assert(details.rawPong)
     assert(details.protocolVersion > 0)
+    assert.strictEqual(details.versionName.split('.').slice(0, 3).join('.'), version)
     if (details.transport === 'raknet') {
       assert.strictEqual(details.portIPv4, port)
       assert.strictEqual(details.portIPv6, port + 1)
